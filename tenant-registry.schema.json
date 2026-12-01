@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/EmpowerYourWorld/eyw-tenant-registry-contract/v0.1.0/tenant-registry.schema.json",
+  "title": "Tenant registry contract",
+  "description": "The shared core of business solutions, their owners, the assets they run on, the links between them, and the decisions people made about them. Draft 0.1.0. Each field's x-writer names the one process allowed to write it; every other process may read it, and proposes changes instead of writing them.",
+  "x-contract-version": "0.1.0",
+  "type": "object",
+  "required": ["contractVersion"],
+  "additionalProperties": false,
+  "properties": {
+    "contractVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "solutions": { "type": "array", "items": { "$ref": "#/$defs/solution" } },
+    "owners": { "type": "array", "items": { "$ref": "#/$defs/owner" } },
+    "assets": { "type": "array", "items": { "$ref": "#/$defs/asset" } },
+    "assetLinks": { "type": "array", "items": { "$ref": "#/$defs/assetLink" } },
+    "decisions": { "type": "array", "items": { "$ref": "#/$defs/decision" } }
+  },
+  "$defs": {
+    "id": {
+      "description": "A core ID: a UUID, created by the writer that creates the record, and never reused or changed.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "personId": {
+      "description": "A person or team, by Microsoft Entra object ID. The contract never holds names or email addresses.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "date": { "type": "string", "format": "date" },
+
+    "solution": {
+      "description": "A business solution: what someone owns, funds and is accountable for. Not a Power Platform solution. It exists from the moment an idea is put forward (status proposed) and keeps the same ID until it is retired.",
+      "type": "object",
+      "required": ["id", "name", "status", "createdAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "x-writer": "assess" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200, "x-writer": "assess" },
+        "purpose": { "type": "string", "maxLength": 2000, "x-writer": "assess" },
+        "status": { "$ref": "#/$defs/solutionStatus", "x-writer": "by-transition" },
+        "route": {
+          "description": "How it is built. Empty until the route is decided.",
+          "type": ["string", "null"],
+          "enum": ["citizen", "developer", "cots", null],
+          "x-writer": "assess"
+        },
+        "size": {
+          "description": "The current effective size from the risk check. Empty until sized. A solution stopped at the no-go gate is never sized.",
+          "type": ["string", "null"],
+          "enum": ["S", "M", "L", "XL", null],
+          "x-writer": "risk-sizer"
+        },
+        "reviewState": { "$ref": "#/$defs/reviewState", "x-writer": "risk-sizer" },
+        "dataSet": { "$ref": "#/$defs/dataSet", "x-writer": "assess" },
+        "createdAt": { "$ref": "#/$defs/timestamp", "x-writer": "assess" },
+        "updatedAt": { "$ref": "#/$defs/timestamp", "x-writer": "any-writer" }
+      }
+    },
+
+    "solutionStatus": {
+      "description": "proposed: an idea at intake, including one redirected as 'not yet'. approved: passed the gate. in_build. live. under_review: a re-check has paused it. retired: refused, withdrawn or switched off.",
+      "type": "string",
+      "enum": ["proposed", "approved", "in_build", "live", "under_review", "retired"],
+      "x-transitions": [
+        { "from": "proposed", "to": "approved", "writer": "assess", "decision": "gate/pass" },
+        { "from": "proposed", "to": "retired", "writer": "assess", "decision": "gate/refuse" },
+        { "from": "approved", "to": "in_build", "writer": "assess", "decision": "route/accept" },
+        { "from": "approved", "to": "retired", "writer": "assess", "decision": "status/accept" },
+        { "from": "in_build", "to": "live", "writer": "assess", "decision": "status/accept" },
+        { "from": "in_build", "to": "retired", "writer": "remediation", "decision": "status/accept" },
+        { "from": "live", "to": "under_review", "writer": "risk-sizer", "decision": null },
+        { "from": "under_review", "to": "live", "writer": "risk-sizer", "decision": "recheck/*" },
+        { "from": "under_review", "to": "retired", "writer": "remediation", "decision": "status/accept" },
+        { "from": "live", "to": "retired", "writer": "remediation", "decision": "status/accept" }
+      ]
+    },
+
+    "reviewState": {
+      "description": "Only the current state. The history of assessments stays with the engine that made them, keyed by solution ID.",
+      "type": "object",
+      "required": ["paused", "openRechecks"],
+      "additionalProperties": false,
+      "properties": {
+        "assessmentRef": {
+          "description": "The current assessment version in the risk sizer's own store, as that store names it.",
+          "type": ["string", "null"],
+          "maxLength": 200
+        },
+        "nextReviewDue": { "type": ["string", "null"], "format": "date" },
+        "paused": {
+          "description": "True while a re-check holds the solution: no new sharing or wider access until it is done. The registry records the pause; enforcing it is a platform action.",
+          "type": "boolean"
+        },
+        "openRechecks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["recheckId", "cause", "raisedAt"],
+            "additionalProperties": false,
+            "properties": {
+              "recheckId": { "$ref": "#/$defs/id" },
+              "cause": {
+                "type": "string",
+                "enum": ["scheduled", "tenant_data", "change_signal", "regulatory_register", "owner", "setup_change"]
+              },
+              "summary": { "type": "string", "maxLength": 400 },
+              "raisedAt": { "$ref": "#/$defs/timestamp" }
+            }
+          }
+        }
+      }
+    },
+
+    "owner": {
+      "description": "Who is accountable for a solution. A solution has exactly one current record with role owner. Records are closed (validTo), never deleted, so the history of ownership is kept.",
+      "type": "object",
+      "required": ["id", "solutionId", "personId", "role", "validFrom"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "x-writer": "assess" },
+        "solutionId": { "$ref": "#/$defs/id", "x-writer": "assess" },
+        "personId": { "$ref": "#/$defs/personId", "x-writer": "assess" },
+        "role": { "type": "string", "enum": ["owner"], "x-writer": "assess" },
+        "validFrom": { "$ref": "#/$defs/timestamp", "x-writer": "assess" },
+        "validTo": { "type": ["string", "null"], "format": "date-time", "x-writer": "assess" }
+      }
+    },
+
+    "asset": {
+      "description": "A deployed thing a solution runs on. Discovered by a collector, or entered by hand until a collector finds it.",
+      "type": "object",
+      "required": ["id", "kind", "name", "recorded", "dataSet", "firstSeen"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "x-writer": "recorder" },
+        "kind": {
+          "type": "string",
+          "enum": ["app", "flow", "agent", "prompt", "cots_platform", "code_service"],
+          "x-writer": "recorder"
+        },
+        "resourceType": {
+          "description": "The source's own type, e.g. microsoft.powerapps/canvasapps. Free text so new types need no contract change.",
+          "type": ["string", "null"],
+          "maxLength": 100,
+          "x-writer": "recorder"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 400, "x-writer": "recorder" },
+        "environmentId": {
+          "description": "The Power Platform environment, where there is one. Empty for COTS platforms and code services.",
+          "type": ["string", "null"],
+          "maxLength": 100,
+          "x-writer": "recorder"
+        },
+        "recorded": {
+          "type": "object",
+          "required": ["method", "by"],
+          "additionalProperties": false,
+          "properties": {
+            "method": { "type": "string", "enum": ["discovered", "entered"] },
+            "by": {
+              "description": "The collector (e.g. change-radar) or the process that entered it (e.g. assess, architecture-registry).",
+              "type": "string",
+              "maxLength": 100
+            },
+            "sourceKey": {
+              "description": "The collector's own stable key for the asset, so it can match its local copy to the core record.",
+              "type": ["string", "null"],
+              "maxLength": 300
+            }
+          },
+          "x-writer": "recorder"
+        },
+        "dataSet": { "$ref": "#/$defs/dataSet", "x-writer": "recorder" },
+        "firstSeen": { "$ref": "#/$defs/timestamp", "x-writer": "recorder" },
+        "lastSeen": {
+          "description": "When a collector last saw it. Assets that disappear age out visibly; they are not deleted.",
+          "type": ["string", "null"],
+          "format": "date-time",
+          "x-writer": "recorder"
+        }
+      }
+    },
+
+    "assetLink": {
+      "description": "Asset in solution: many to many. Discovery proposes a link; the solution's owner confirms or rejects it; the CoE Lead settles disputes and links assets whose solution has no owner. A proposed link is shown as proposed, never as fact.",
+      "type": "object",
+      "required": ["id", "assetId", "solutionId", "state", "proposed"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "x-writer": "proposer" },
+        "assetId": { "$ref": "#/$defs/id", "x-writer": "proposer" },
+        "solutionId": { "$ref": "#/$defs/id", "x-writer": "proposer" },
+        "state": {
+          "type": "string",
+          "enum": ["proposed", "confirmed", "rejected", "ended"],
+          "x-writer": "solution-owner"
+        },
+        "proposed": {
+          "type": "object",
+          "required": ["by", "at", "basis"],
+          "additionalProperties": false,
+          "properties": {
+            "by": { "type": "string", "maxLength": 100 },
+            "at": { "$ref": "#/$defs/timestamp" },
+            "basis": {
+              "description": "Why the link was proposed.",
+              "type": "string",
+              "enum": ["platform_solution_membership", "entered_at_route", "owner_claim", "other"]
+            },
+            "evidence": {
+              "description": "e.g. the Power Platform solution's unique name.",
+              "type": ["string", "null"],
+              "maxLength": 400
+            }
+          },
+          "x-writer": "proposer"
+        },
+        "decidedBy": { "type": ["string", "null"], "format": "uuid", "x-writer": "solution-owner" },
+        "decidedAt": { "type": ["string", "null"], "format": "date-time", "x-writer": "solution-owner" }
+      }
+    },
+
+    "decision": {
+      "description": "A recorded human decision on a solution. Decisions are appended, never changed; a later decision supersedes an earlier one.",
+      "type": "object",
+      "required": ["id", "solutionId", "kind", "outcome", "reason", "decidedBy", "decidedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "x-writer": "asking-process" },
+        "solutionId": { "$ref": "#/$defs/id", "x-writer": "asking-process" },
+        "kind": {
+          "type": "string",
+          "enum": ["gate", "route", "size_hold", "size_override", "recheck", "link", "status", "other"],
+          "x-writer": "asking-process"
+        },
+        "outcome": {
+          "description": "gate: pass, redirect or refuse. recheck: confirmed_unchanged, size_up or size_down. Other kinds: accept or reject.",
+          "type": "string",
+          "enum": ["pass", "redirect", "refuse", "confirmed_unchanged", "size_up", "size_down", "accept", "reject"],
+          "x-writer": "asking-process"
+        },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2000, "x-writer": "asking-process" },
+        "waitingFor": {
+          "description": "For a redirect ('not yet'): the signal that reopens it.",
+          "type": ["string", "null"],
+          "maxLength": 400,
+          "x-writer": "asking-process"
+        },
+        "decidedBy": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/personId" },
+          "x-writer": "asking-process"
+        },
+        "decidedAt": { "$ref": "#/$defs/timestamp", "x-writer": "asking-process" },
+        "askedBy": {
+          "description": "The process that asked for the decision, e.g. assess, risk-sizer.",
+          "type": "string",
+          "maxLength": 100,
+          "x-writer": "asking-process"
+        },
+        "refs": {
+          "description": "Records in other engines or registers this decision rests on, as those stores name them.",
+          "type": "array",
+          "items": { "type": "string", "maxLength": 300 },
+          "x-writer": "asking-process"
+        },
+        "supersedes": { "type": ["string", "null"], "format": "uuid", "x-writer": "asking-process" }
+      }
+    },
+
+    "dataSet": {
+      "description": "live: real tenant data. synthetic: generated demo data. fixture: test components in a real tenant. Never mixed in one view or count.",
+      "type": "string",
+      "enum": ["live", "synthetic", "fixture"]
+    }
+  }
+}
