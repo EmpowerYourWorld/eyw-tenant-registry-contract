@@ -1,0 +1,106 @@
+# EYW tenant registry contract
+
+The public contract for the EYW tenant registry: a JSON Schema for a shared record of the business solutions in a Microsoft 365 and Power Platform tenant. It covers who owns each solution, the assets each one runs on, and the decisions people made about them.
+
+**Version 0.1.0, draft.** The shape can still change between minor versions until 1.0.0. Pin to a tag, not to `main`.
+
+## Why it exists
+
+Several tools need the same few facts about a tenant: which solutions exist, who is accountable for each one, and which apps, flows, agents and platforms each one uses. If every tool keeps its own copy, the copies drift. The tenant registry holds those facts once. Every tool reads it, and **each fact has exactly one writer**.
+
+This repo holds only the contract: the entities, IDs, statuses, and who writes what. It says nothing about where a registry is hosted or how it is built. A tool that follows the contract can work with any registry that follows it too.
+
+[Change Radar](https://github.com/SimonOwenDigital/change-radar) is the first tool to use it. It publishes the assets it discovers and reads solutions and owners back. Change Radar works without a registry; the contract applies only when one is present.
+
+## Files
+
+| File | What it is |
+|---|---|
+| [tenant-registry.schema.json](tenant-registry.schema.json) | The contract as JSON Schema (2020-12). `x-writer` on each field names its one writer, and `x-transitions` lists the status changes with the writer for each. |
+| [examples/valid/](examples/valid/) | A worked example. All the data in it is made up. |
+| [check.js](check.js) | Checks the schema, the examples, and 19 broken copies that must fail. |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version. |
+
+## Validate a document
+
+You need Node.js 18 or later. There are no dependencies.
+
+```
+node check.js
+```
+
+This checks the schema's own consistency and the examples. The validator in `check.js` handles only the JSON Schema keywords this schema uses. Any standard 2020-12 validator, such as Ajv, can also validate a document against the schema. The rules in [Rules the schema can't express](#rules-the-schema-cant-express) need `check.js` or your own equivalent.
+
+## Entities
+
+| Entity | What it is | Writer |
+|---|---|---|
+| **Solution** | A business solution: something a person owns, funds and is accountable for. It is not a Power Platform solution. It enters as `proposed` when the idea is put forward and keeps the same ID until it is retired. | `assess` writes name, purpose, route and data set. `risk-sizer` writes size and review state. Status follows the transition table. |
+| **Owner** | Who is accountable for a solution. A solution has exactly one current `owner` record. When the owner changes, the old record is closed with `validTo`; records are never deleted. | `assess` |
+| **Asset** | A deployed thing: app, flow, agent, prompt, COTS platform or code service. It is either `discovered` by a collector or `entered` by hand. | The collector or process that recorded it (`recorder`) |
+| **Asset link** | Asset in solution, many to many. | The `proposer` creates it as `proposed`. The `solution-owner` confirms or rejects it; an administrator acts in this role for disputes and for solutions with no owner. |
+| **Decision** | A recorded human decision on a solution: who decided, when, why and what. Decisions are appended and never changed. A later decision supersedes an earlier one. | The process that asked for it (`asking-process`) |
+
+**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
+
+The registry does not hold exposures, ratings, value figures, architecture patterns, regulatory obligations or fingerprints. Those stay with the tools that work them out, and refer to a solution or asset by its registry ID.
+
+## IDs
+
+- Every record has a UUID, created by the writer that creates the record. An ID is never reused or changed.
+- People and teams are identified by **Microsoft Entra object ID** only. The contract holds no names or email addresses. A reader resolves an ID to a name through Microsoft Entra, under its own permissions.
+- A collector keeps its own key for an asset in `recorded.sourceKey`, so it can match its local copy to the registry record.
+- `refs` on a decision are opaque strings naming records in other systems, in whatever form those systems use.
+
+## Statuses
+
+| From | To | Writer | Decision needed |
+|---|---|---|---|
+| proposed | approved | assess | gate: pass |
+| proposed | retired | assess | gate: refuse |
+| approved | in_build | assess | route: accept |
+| approved | retired | assess | status: accept |
+| in_build | live | assess | status: accept |
+| in_build | retired | remediation | status: accept |
+| live | under_review | risk-sizer | none. A re-check pauses it, as the organisation's settings say. |
+| under_review | live | risk-sizer | recheck: confirmed_unchanged, size_up or size_down |
+| under_review | retired | remediation | status: accept |
+| live | retired | remediation | status: accept |
+
+A gate **redirect** ("not yet") leaves the solution `proposed`. The decision records what it is waiting for.
+
+The registry records a pause (`reviewState.paused`). It doesn't enforce one: stopping new sharing is an action for the platform administrator.
+
+## Rules the schema can't express
+
+`check.js` enforces these as well as the schema:
+
+- **R1**: IDs are unique across all entities.
+- **R2**: Every reference resolves.
+- **R3**: Each solution has exactly one current owner.
+- **R4**: A decision's outcome fits its kind. A redirect says what it waits for, and only a redirect may.
+- **R5**: A proposed link has no decider. A confirmed, rejected or ended link has one.
+- **R6**: A solution is `paused` exactly when it is `under_review`, and it is under review only while it has an open re-check.
+- **R7**: A link never joins live data to synthetic or fixture data.
+- **R9**: A solution that is approved or later has a size.
+- **R10**: A solution that is approved or later has a gate pass decision.
+
+## Proposals
+
+Any tool may read any record. A tool that wants to change a fact it doesn't own sends a proposal, and the fact's writer, or a person, accepts or rejects it. In 0.1.0 the asset link is the only proposal with its own state (`proposed`). The shape of a general proposal is still open.
+
+## Versioning
+
+The contract uses semantic versioning:
+
+- **Patch:** wording only.
+- **Minor:** something new that is optional, so existing readers keep working.
+- **Major:** a removal, a rename, a new required field, or a narrowed value list.
+
+Every document states its `contractVersion`. Each release is a git tag, such as `v0.1.0`, and the schema's `$id` points to the file at that tag. Before 1.0.0, a minor version may also break things; the changelog says when it does.
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+From [Empower Your World](https://www.empoweryour.world/).
