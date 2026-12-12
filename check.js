@@ -63,6 +63,7 @@ function validate(s, v, at, errs) {
 }
 
 // ---- Rules the schema can't express ----
+const SIZES = ['S', 'M', 'L', 'XL'];
 const OUTCOMES = {
   gate: ['pass', 'redirect', 'refuse'],
   recheck: ['confirmed_unchanged', 'size_up', 'size_down'],
@@ -79,6 +80,9 @@ function rules(doc, errs) {
     ids.add(r.id);
   }
   const sById = new Map(sol.map(s => [s.id, s]));
+  // A duplicate: a gate redirect with no waitingFor whose refs name another solution in the registry.
+  const isDuplicate = d => d.kind === 'gate' && d.outcome === 'redirect' && !d.waitingFor &&
+    (d.refs || []).some(r => r !== d.solutionId && sById.has(r));
   const aById = new Map(ast.map(a => [a.id, a]));
   for (const o of own) if (!sById.has(o.solutionId)) errs.push(`R2 owner ${o.id} refers to unknown solution`);
   for (const d of dec) if (!sById.has(d.solutionId)) errs.push(`R2 decision ${d.id} refers to unknown solution`);
@@ -103,6 +107,13 @@ function rules(doc, errs) {
         !dec.some(d => d.solutionId === s.id && d.kind === 'gate' && d.outcome === 'pass')) {
       errs.push(`R10 solution ${s.id} is ${s.status} with no gate pass decision`);
     }
+    if (s.status === 'retired' && !dec.some(d => d.solutionId === s.id &&
+        ((d.kind === 'gate' && d.outcome === 'refuse') || isDuplicate(d) || (d.kind === 'status' && d.outcome === 'accept')))) {
+      errs.push(`R12 solution ${s.id} is retired with no refuse, duplicate redirect or status decision`);
+    }
+    if (s.aiTier && (!s.size || SIZES.indexOf(s.size) < SIZES.indexOf(s.aiTier))) {
+      errs.push(`R13 solution ${s.id}: size ${s.size} is lower than its AI tier ${s.aiTier}`);
+    }
   }
   for (const l of lnk) {
     const decided = l.state !== 'proposed';
@@ -115,7 +126,12 @@ function rules(doc, errs) {
     const allowed = OUTCOMES[d.kind] || ['accept', 'reject'];
     if (!allowed.includes(d.outcome)) errs.push(`R4 decision ${d.id}: outcome ${d.outcome} not allowed for kind ${d.kind}`);
     if (d.waitingFor && d.outcome !== 'redirect') errs.push(`R4 decision ${d.id}: waitingFor only applies to a redirect`);
-    if (d.outcome === 'redirect' && !d.waitingFor) errs.push(`R4 decision ${d.id}: a redirect must say what it waits for`);
+    if (d.outcome === 'redirect' && !d.waitingFor && !isDuplicate(d)) {
+      errs.push(`R4 decision ${d.id}: a redirect must say what it waits for, or name the solution it duplicates`);
+    }
+    if (d.conditions && !(d.kind === 'gate' && d.outcome === 'pass')) {
+      errs.push(`R11 decision ${d.id}: conditions only apply to a gate pass`);
+    }
   }
 }
 
@@ -142,13 +158,17 @@ function checkSchema() {
     }
   }
   const st = schema.$defs.solutionStatus;
-  const seen = new Set();
+  // A status change may be listed once per decision that allows it, but always with the same one writer.
+  const writerOf = new Map(), seen = new Set();
   for (const t of st['x-transitions']) {
     if (!st.enum.includes(t.from) || !st.enum.includes(t.to)) errs.push(`transition ${t.from}->${t.to} uses an unknown status`);
     if (!WRITERS.has(t.writer)) errs.push(`transition ${t.from}->${t.to} has unknown writer ${t.writer}`);
     const key = t.from + '>' + t.to;
-    if (seen.has(key)) errs.push(`transition ${key} listed twice (one writer per transition)`);
-    seen.add(key);
+    if (writerOf.has(key) && writerOf.get(key) !== t.writer) errs.push(`transition ${key} has two writers (one writer per transition)`);
+    writerOf.set(key, t.writer);
+    const full = key + '>' + t.decision;
+    if (seen.has(full)) errs.push(`transition ${key} on ${t.decision} listed twice`);
+    seen.add(full);
   }
   for (const s of st.enum) {
     if (s !== 'proposed' && !st['x-transitions'].some(t => t.to === s)) errs.push(`status ${s} cannot be reached`);
@@ -177,6 +197,17 @@ const BROKEN = [
   ['live data linked to synthetic', d => { d.assets[1].dataSet = 'live'; }, 'R7'],
   ['live with no size', d => { d.solutions[0].size = null; }, 'R9'],
   ['approved with no gate pass', d => { d.solutions[1].status = 'approved'; }, 'R10'],
+  ['condition with an unknown due point', d => { d.decisions[3].conditions[0].due = 'someday'; }, 'not in enum'],
+  ['condition with no owner role', d => { delete d.decisions[3].conditions[0].ownerRole; }, 'missing ownerRole'],
+  ['empty conditions list', d => { d.decisions[3].conditions = []; }, 'fewer than 1 items'],
+  ['conditions on a redirect', d => { d.decisions[1].conditions = clone(d.decisions[3].conditions); }, 'R11'],
+  ['redirect with neither waitingFor nor a duplicate', d => { delete d.decisions[4].refs; }, 'R4'],
+  ['redirect naming only itself', d => { d.decisions[4].refs = [d.decisions[4].solutionId]; }, 'R4'],
+  ['retired with only a not-yet redirect', d => { d.decisions[4].waitingFor = 'A later quarter.'; }, 'R12'],
+  ['retired with no decision', d => { d.decisions.splice(5, 1); }, 'R12'],
+  ['AI tier above the effective size', d => { d.solutions[3].aiTier = 'L'; }, 'R13'],
+  ['AI tier with no size', d => { d.solutions[1].aiTier = 'S'; d.solutions[1].size = null; }, 'R13'],
+  ['AI Council route as text', d => { d.solutions[3].aiCouncil = 'yes'; }, 'expected boolean|null'],
   ['wrong contract version', d => { d.contractVersion = '9.9.9'; }, 'contractVersion'],
 ];
 

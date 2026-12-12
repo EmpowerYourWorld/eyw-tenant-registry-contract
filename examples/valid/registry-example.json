@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.1.0",
+  "contractVersion": "0.2.0",
   "solutions": [
     {
       "id": "6f1c2a3e-8b4d-4e5f-9a10-1b2c3d4e5f60",
@@ -8,6 +8,8 @@
       "status": "live",
       "route": "cots",
       "size": "L",
+      "aiTier": null,
+      "aiCouncil": false,
       "reviewState": {
         "assessmentRef": "risk-sizer:6f1c2a3e/v4",
         "nextReviewDue": "2027-06-02",
@@ -57,6 +59,59 @@
       "dataSet": "synthetic",
       "createdAt": "2026-11-25T08:00:00Z",
       "updatedAt": "2026-11-26T11:00:00Z"
+    },
+    {
+      "id": "e4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "name": "Contract summary assistant",
+      "purpose": "Summarise incoming supplier contracts and flag unusual terms for the legal team.",
+      "status": "approved",
+      "route": null,
+      "size": "M",
+      "aiTier": "M",
+      "aiCouncil": true,
+      "reviewState": {
+        "assessmentRef": "risk-sizer:e4d5e6f7/v1",
+        "nextReviewDue": "2027-06-10",
+        "paused": false,
+        "openRechecks": []
+      },
+      "dataSet": "synthetic",
+      "createdAt": "2026-12-02T09:00:00Z",
+      "updatedAt": "2026-12-09T16:00:00Z"
+    },
+    {
+      "id": "f5e6f7a8-9b0c-4d1e-8f2a-3b4c5d6e7f80",
+      "name": "Supplier paperwork tracker",
+      "purpose": "Track the documents each new supplier still owes us.",
+      "status": "retired",
+      "route": null,
+      "size": null,
+      "reviewState": {
+        "assessmentRef": null,
+        "nextReviewDue": null,
+        "paused": false,
+        "openRechecks": []
+      },
+      "dataSet": "synthetic",
+      "createdAt": "2026-12-03T10:00:00Z",
+      "updatedAt": "2026-12-04T09:30:00Z"
+    },
+    {
+      "id": "a6f7a8b9-0c1d-4e2f-9a3b-4c5d6e7f8091",
+      "name": "Meeting room booking bot",
+      "purpose": "Book meeting rooms from a chat message.",
+      "status": "retired",
+      "route": null,
+      "size": null,
+      "reviewState": {
+        "assessmentRef": null,
+        "nextReviewDue": null,
+        "paused": false,
+        "openRechecks": []
+      },
+      "dataSet": "synthetic",
+      "createdAt": "2026-12-01T13:00:00Z",
+      "updatedAt": "2026-12-08T10:00:00Z"
     }
   ],
   "owners": [
@@ -89,6 +144,27 @@
       "personId": "12345678-9abc-4def-8123-456789abcdef",
       "role": "owner",
       "validFrom": "2026-11-25T08:00:00Z"
+    },
+    {
+      "id": "b7a8b9c0-1d2e-4f3a-8b4c-5d6e7f809102",
+      "solutionId": "e4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "personId": "21436587-a9cb-4fed-8a21-436587a9cbed",
+      "role": "owner",
+      "validFrom": "2026-12-02T09:00:00Z"
+    },
+    {
+      "id": "c8b9c0d1-2e3f-4a4b-9c5d-6e7f80910213",
+      "solutionId": "f5e6f7a8-9b0c-4d1e-8f2a-3b4c5d6e7f80",
+      "personId": "31425364-7586-4a9b-8cde-f01234567890",
+      "role": "owner",
+      "validFrom": "2026-12-03T10:00:00Z"
+    },
+    {
+      "id": "d9c0d1e2-3f4a-4b5c-8d6e-7f8091021324",
+      "solutionId": "a6f7a8b9-0c1d-4e2f-9a3b-4c5d6e7f8091",
+      "personId": "41526374-8596-4aab-9bcd-ef0123456789",
+      "role": "owner",
+      "validFrom": "2026-12-01T13:00:00Z"
     }
   ],
   "assets": [
@@ -98,7 +174,11 @@
       "resourceType": null,
       "name": "Dynamics 365 Field Service",
       "environmentId": null,
-      "recorded": { "method": "entered", "by": "assess", "sourceKey": null },
+      "recorded": {
+        "method": "entered",
+        "by": "assess",
+        "sourceKey": null
+      },
       "dataSet": "synthetic",
       "firstSeen": "2026-03-10T09:00:00Z",
       "lastSeen": null
@@ -140,7 +220,12 @@
       "assetId": "5a6b7c8d-9e0f-4a1b-8c3d-4e5f6a7b8c9d",
       "solutionId": "6f1c2a3e-8b4d-4e5f-9a10-1b2c3d4e5f60",
       "state": "confirmed",
-      "proposed": { "by": "assess", "at": "2026-03-10T09:00:00Z", "basis": "entered_at_route", "evidence": null },
+      "proposed": {
+        "by": "assess",
+        "at": "2026-03-10T09:00:00Z",
+        "basis": "entered_at_route",
+        "evidence": null
+      },
       "decidedBy": "11111111-2222-4333-8444-555555555555",
       "decidedAt": "2026-03-10T09:05:00Z"
     },
@@ -149,7 +234,12 @@
       "assetId": "6b7c8d9e-0f1a-4b2c-9d4e-5f6a7b8c9d0e",
       "solutionId": "6f1c2a3e-8b4d-4e5f-9a10-1b2c3d4e5f60",
       "state": "confirmed",
-      "proposed": { "by": "change-radar", "at": "2026-04-01T04:30:00Z", "basis": "platform_solution_membership", "evidence": "FieldVisits" },
+      "proposed": {
+        "by": "change-radar",
+        "at": "2026-04-01T04:30:00Z",
+        "basis": "platform_solution_membership",
+        "evidence": "FieldVisits"
+      },
       "decidedBy": "11111111-2222-4333-8444-555555555555",
       "decidedAt": "2026-04-02T10:00:00Z"
     },
@@ -158,7 +248,12 @@
       "assetId": "7c8d9e0f-1a2b-4c3d-8e5f-6a7b8c9d0e1f",
       "solutionId": "6f1c2a3e-8b4d-4e5f-9a10-1b2c3d4e5f60",
       "state": "proposed",
-      "proposed": { "by": "change-radar", "at": "2026-11-30T04:30:00Z", "basis": "platform_solution_membership", "evidence": "FieldVisits" },
+      "proposed": {
+        "by": "change-radar",
+        "at": "2026-11-30T04:30:00Z",
+        "basis": "platform_solution_membership",
+        "evidence": "FieldVisits"
+      },
       "decidedBy": null,
       "decidedAt": null
     }
@@ -170,10 +265,14 @@
       "kind": "gate",
       "outcome": "pass",
       "reason": "Sized L (reach and data). Governance response for L agreed.",
-      "decidedBy": ["99999999-8888-4777-8666-555555555555"],
+      "decidedBy": [
+        "99999999-8888-4777-8666-555555555555"
+      ],
       "decidedAt": "2026-03-05T15:00:00Z",
       "askedBy": "assess",
-      "refs": ["risk-sizer:6f1c2a3e/v1"]
+      "refs": [
+        "risk-sizer:6f1c2a3e/v1"
+      ]
     },
     {
       "id": "c2b3c4d5-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
@@ -182,7 +281,9 @@
       "outcome": "redirect",
       "reason": "Not yet: the supplier portal replacement may cover this.",
       "waitingFor": "Decision on the supplier portal replacement.",
-      "decidedBy": ["99999999-8888-4777-8666-555555555555"],
+      "decidedBy": [
+        "99999999-8888-4777-8666-555555555555"
+      ],
       "decidedAt": "2026-11-22T11:00:00Z",
       "askedBy": "assess"
     },
@@ -192,10 +293,69 @@
       "kind": "gate",
       "outcome": "refuse",
       "reason": "Stopped at the no-go gate under the organisation's policy (emotion recognition in the workplace). Not sized. No legal finding made.",
-      "decidedBy": ["99999999-8888-4777-8666-555555555555"],
+      "decidedBy": [
+        "99999999-8888-4777-8666-555555555555"
+      ],
       "decidedAt": "2026-11-26T11:00:00Z",
       "askedBy": "assess",
-      "refs": ["regulatory-register:EU-AIA-ART5-1-F"]
+      "refs": [
+        "regulatory-register:EU-AIA-ART5-1-F"
+      ]
+    },
+    {
+      "id": "eac1d2e3-4f5a-4b6c-9d7e-8f9102132435",
+      "solutionId": "e4d5e6f7-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+      "kind": "gate",
+      "outcome": "pass",
+      "reason": "Sized M, with an AI tier of M. Passed on conditions; the AI Council reviews it before build.",
+      "decidedBy": [
+        "99999999-8888-4777-8666-555555555555"
+      ],
+      "decidedAt": "2026-12-09T16:00:00Z",
+      "askedBy": "assess",
+      "refs": [
+        "risk-sizer:e4d5e6f7/v1"
+      ],
+      "conditions": [
+        {
+          "text": "Contracts are processed only in the organisation's own tenant, with no data kept by the model provider.",
+          "due": "beforeBuild",
+          "ownerRole": "security lead"
+        },
+        {
+          "text": "A person in the legal team checks every flagged term before it is acted on.",
+          "due": "beforeGoLive",
+          "ownerRole": "solution owner"
+        }
+      ]
+    },
+    {
+      "id": "fbd2e3f4-5a6b-4c7d-8e8f-910213243546",
+      "solutionId": "f5e6f7a8-9b0c-4d1e-8f2a-3b4c5d6e7f80",
+      "kind": "gate",
+      "outcome": "redirect",
+      "reason": "Duplicate of an idea already at intake; the owner has joined that one.",
+      "waitingFor": null,
+      "decidedBy": [
+        "99999999-8888-4777-8666-555555555555"
+      ],
+      "decidedAt": "2026-12-04T09:30:00Z",
+      "askedBy": "assess",
+      "refs": [
+        "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      ]
+    },
+    {
+      "id": "0ce3f4a5-6b7c-4d8e-9f9a-021324354657",
+      "solutionId": "a6f7a8b9-0c1d-4e2f-9a3b-4c5d6e7f8091",
+      "kind": "status",
+      "outcome": "accept",
+      "reason": "Withdrawn by the owner: the facilities team's new booking system does this.",
+      "decidedBy": [
+        "41526374-8596-4aab-9bcd-ef0123456789"
+      ],
+      "decidedAt": "2026-12-08T10:00:00Z",
+      "askedBy": "assess"
     }
   ]
 }

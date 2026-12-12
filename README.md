@@ -2,7 +2,7 @@
 
 The public contract for the EYW tenant registry: a JSON Schema for a shared record of the business solutions in a Microsoft 365 and Power Platform tenant. It covers who owns each solution, the assets each one runs on, and the decisions people made about them.
 
-**Version 0.1.0, draft.** The shape can still change between minor versions until 1.0.0. Pin to a tag, not to `main`.
+**Version 0.2.0, draft.** The shape can still change between minor versions until 1.0.0. Pin to a tag, not to `main`.
 
 ## Why it exists
 
@@ -18,7 +18,7 @@ This repo holds only the contract: the entities, IDs, statuses, and who writes w
 |---|---|
 | [tenant-registry.schema.json](tenant-registry.schema.json) | The contract as JSON Schema (2020-12). `x-writer` on each field names its one writer, and `x-transitions` lists the status changes with the writer for each. |
 | [examples/valid/](examples/valid/) | A worked example. All the data in it is made up. |
-| [check.js](check.js) | Checks the schema, the examples, and 19 broken copies that must fail. |
+| [check.js](check.js) | Checks the schema, the examples, and 30 broken copies that must fail. |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version. |
 
 ## Validate a document
@@ -35,13 +35,13 @@ This checks the schema's own consistency and the examples. The validator in `che
 
 | Entity | What it is | Writer |
 |---|---|---|
-| **Solution** | A business solution: something a person owns, funds and is accountable for. It is not a Power Platform solution. It enters as `proposed` when the idea is put forward and keeps the same ID until it is retired. | `assess` writes name, purpose, route and data set. `risk-sizer` writes size and review state. Status follows the transition table. |
+| **Solution** | A business solution: something a person owns, funds and is accountable for. It is not a Power Platform solution. It enters as `proposed` when the idea is put forward and keeps the same ID until it is retired. | `assess` writes name, purpose, route and data set. `risk-sizer` writes size, AI tier, the AI Council route and review state. Status follows the transition table. |
 | **Owner** | Who is accountable for a solution. A solution has exactly one current `owner` record. When the owner changes, the old record is closed with `validTo`; records are never deleted. | `assess` |
 | **Asset** | A deployed thing: app, flow, agent, prompt, COTS platform or code service. It is either `discovered` by a collector or `entered` by hand. | The collector or process that recorded it (`recorder`) |
 | **Asset link** | Asset in solution, many to many. | The `proposer` creates it as `proposed`. The `solution-owner` confirms or rejects it; an administrator acts in this role for disputes and for solutions with no owner. |
-| **Decision** | A recorded human decision on a solution: who decided, when, why and what. Decisions are appended and never changed. A later decision supersedes an earlier one. | The process that asked for it (`asking-process`) |
+| **Decision** | A recorded human decision on a solution: who decided, when, why and what. Decisions are appended and never changed. A later decision supersedes an earlier one. A gate pass may carry conditions. | The process that asked for it (`asking-process`) |
 
-**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
+**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution, sets its AI tier and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
 
 The registry does not hold exposures, ratings, value figures, architecture patterns, regulatory obligations or fingerprints. Those stay with the tools that work them out, and refer to a solution or asset by its registry ID.
 
@@ -58,6 +58,8 @@ The registry does not hold exposures, ratings, value figures, architecture patte
 |---|---|---|---|
 | proposed | approved | assess | gate: pass |
 | proposed | retired | assess | gate: refuse |
+| proposed | retired | assess | gate: redirect that names the solution it duplicates |
+| proposed | retired | assess | status: accept, when the owner withdraws the idea |
 | approved | in_build | assess | route: accept |
 | approved | retired | assess | status: accept |
 | in_build | live | assess | status: accept |
@@ -67,9 +69,22 @@ The registry does not hold exposures, ratings, value figures, architecture patte
 | under_review | retired | remediation | status: accept |
 | live | retired | remediation | status: accept |
 
-A gate **redirect** ("not yet") leaves the solution `proposed`. The decision records what it is waiting for.
+A gate **redirect** means one of two things:
+
+- **Not yet.** The decision says what it is waiting for in `waitingFor`, and the solution stays `proposed`.
+- **A duplicate.** The decision has no `waitingFor`, and its `refs` include the ID of the existing solution it duplicates. The solution is retired.
 
 The registry records a pause (`reviewState.paused`). It doesn't enforce one: stopping new sharing is an action for the platform administrator.
+
+## Gate conditions
+
+A gate pass may carry a list of `conditions`. Each one has the condition's `text`, when it is `due` (`beforeBuild` or `beforeGoLive`), and the `ownerRole` that must meet it: a role name, never a person. Readers number them COND-1, COND-2 and so on, in the order given.
+
+Like the rest of a decision, conditions never change once recorded. Whether a condition has been met is tracked by the tool that reads it, not by the registry.
+
+## Size and AI tier
+
+`size` is the solution's effective size. When the solution uses AI, `aiTier` records its AI tier (S to XL), and `size` is never lower than it. `aiCouncil` says whether the solution goes to the organisation's AI Council for review. Both are empty until the solution is sized, and `aiTier` stays empty for a solution that uses no AI.
 
 ## Rules the schema can't express
 
@@ -78,16 +93,19 @@ The registry records a pause (`reviewState.paused`). It doesn't enforce one: sto
 - **R1**: IDs are unique across all entities.
 - **R2**: Every reference resolves.
 - **R3**: Each solution has exactly one current owner.
-- **R4**: A decision's outcome fits its kind. A redirect says what it waits for, and only a redirect may.
+- **R4**: A decision's outcome fits its kind. A redirect either says what it waits for or names another solution that it duplicates. Only a redirect may say what it waits for.
 - **R5**: A proposed link has no decider. A confirmed, rejected or ended link has one.
 - **R6**: A solution is `paused` exactly when it is `under_review`, and it is under review only while it has an open re-check.
 - **R7**: A link never joins live data to synthetic or fixture data.
 - **R9**: A solution that is approved or later has a size.
 - **R10**: A solution that is approved or later has a gate pass decision.
+- **R11**: Only a gate pass carries conditions.
+- **R12**: A retired solution has a decision that allows it: a gate refuse, a duplicate redirect, or a status accept.
+- **R13**: A solution with an AI tier has a size no lower than that tier.
 
 ## Proposals
 
-Any tool may read any record. A tool that wants to change a fact it doesn't own sends a proposal, and the fact's writer, or a person, accepts or rejects it. In 0.1.0 the asset link is the only proposal with its own state (`proposed`). The shape of a general proposal is still open.
+Any tool may read any record. A tool that wants to change a fact it doesn't own sends a proposal, and the fact's writer, or a person, accepts or rejects it. So far the asset link is the only proposal with its own state (`proposed`). The shape of a general proposal is still open.
 
 ## Versioning
 
