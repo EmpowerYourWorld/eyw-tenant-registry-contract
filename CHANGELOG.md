@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (draft), unreleased
+## 0.2.0 (draft), 2026-12-12
 
 New, all optional:
 
