@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/EmpowerYourWorld/eyw-tenant-registry-contract/v0.1.0/tenant-registry.schema.json",
+  "$id": "https://raw.githubusercontent.com/EmpowerYourWorld/eyw-tenant-registry-contract/v0.2.0/tenant-registry.schema.json",
   "title": "Tenant registry contract",
-  "description": "The shared core of business solutions, their owners, the assets they run on, the links between them, and the decisions people made about them. Draft 0.1.0. Each field's x-writer names the one process allowed to write it; every other process may read it, and proposes changes instead of writing them.",
-  "x-contract-version": "0.1.0",
+  "description": "The shared core of business solutions, their owners, the assets they run on, the links between them, and the decisions people made about them. Draft 0.2.0. Each field's x-writer names the one process allowed to write it; every other process may read it, and proposes changes instead of writing them.",
+  "x-contract-version": "0.2.0",
   "type": "object",
   "required": ["contractVersion"],
   "additionalProperties": false,
@@ -46,9 +46,20 @@
           "x-writer": "assess"
         },
         "size": {
-          "description": "The current effective size from the risk check. Empty until sized. A solution stopped at the no-go gate is never sized.",
+          "description": "The current effective size from the risk check: the higher of the general size and aiTier. Empty until sized. A solution stopped at the no-go gate is never sized.",
           "type": ["string", "null"],
           "enum": ["S", "M", "L", "XL", null],
+          "x-writer": "risk-sizer"
+        },
+        "aiTier": {
+          "description": "The AI tier from the risk check. Empty when the solution uses no AI or is not yet sized. size is never lower than this.",
+          "type": ["string", "null"],
+          "enum": ["S", "M", "L", "XL", null],
+          "x-writer": "risk-sizer"
+        },
+        "aiCouncil": {
+          "description": "Whether the solution goes to the organisation's AI Council for review. Empty until sized.",
+          "type": ["boolean", "null"],
           "x-writer": "risk-sizer"
         },
         "reviewState": { "$ref": "#/$defs/reviewState", "x-writer": "risk-sizer" },
@@ -59,12 +70,14 @@
     },
 
     "solutionStatus": {
-      "description": "proposed: an idea at intake, including one redirected as 'not yet'. approved: passed the gate. in_build. live. under_review: a re-check has paused it. retired: refused, withdrawn or switched off.",
+      "description": "proposed: an idea at intake, including one redirected as 'not yet'. approved: passed the gate. in_build. live. under_review: a re-check has paused it. retired: refused, closed as a duplicate, withdrawn or switched off.",
       "type": "string",
       "enum": ["proposed", "approved", "in_build", "live", "under_review", "retired"],
       "x-transitions": [
         { "from": "proposed", "to": "approved", "writer": "assess", "decision": "gate/pass" },
         { "from": "proposed", "to": "retired", "writer": "assess", "decision": "gate/refuse" },
+        { "from": "proposed", "to": "retired", "writer": "assess", "decision": "gate/redirect", "note": "A duplicate: the redirect names the existing solution in refs and has no waitingFor." },
+        { "from": "proposed", "to": "retired", "writer": "assess", "decision": "status/accept", "note": "The owner withdraws the idea." },
         { "from": "approved", "to": "in_build", "writer": "assess", "decision": "route/accept" },
         { "from": "approved", "to": "retired", "writer": "assess", "decision": "status/accept" },
         { "from": "in_build", "to": "live", "writer": "assess", "decision": "status/accept" },
@@ -242,7 +255,7 @@
         },
         "reason": { "type": "string", "minLength": 1, "maxLength": 2000, "x-writer": "asking-process" },
         "waitingFor": {
-          "description": "For a redirect ('not yet'): the signal that reopens it.",
+          "description": "For a 'not yet' redirect: the signal that reopens it. Empty for a duplicate redirect, which names the existing solution in refs instead.",
           "type": ["string", "null"],
           "maxLength": 400,
           "x-writer": "asking-process"
@@ -261,12 +274,40 @@
           "x-writer": "asking-process"
         },
         "refs": {
-          "description": "Records in other engines or registers this decision rests on, as those stores name them.",
+          "description": "Records in other engines or registers this decision rests on, as those stores name them. A duplicate redirect includes the ID of the existing solution it duplicates.",
           "type": "array",
           "items": { "type": "string", "maxLength": 300 },
           "x-writer": "asking-process"
         },
+        "conditions": {
+          "description": "Only on a gate pass: the conditions the pass was given on, in order. Readers number them COND-1, COND-2 and so on in the order given. Never changed after the decision; whether a condition is met is tracked by the reader, not the registry.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/gateCondition" },
+          "x-writer": "asking-process"
+        },
         "supersedes": { "type": ["string", "null"], "format": "uuid", "x-writer": "asking-process" }
+      }
+    },
+
+    "gateCondition": {
+      "description": "A condition on a gate pass.",
+      "type": "object",
+      "required": ["text", "due", "ownerRole"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "description": "The condition.", "type": "string", "minLength": 1, "maxLength": 1000 },
+        "due": {
+          "description": "beforeBuild: met before the solution moves to in_build. beforeGoLive: met before it goes live.",
+          "type": "string",
+          "enum": ["beforeBuild", "beforeGoLive"]
+        },
+        "ownerRole": {
+          "description": "The role that must meet it, such as security lead. A role name, never a person.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
       }
     },
 
