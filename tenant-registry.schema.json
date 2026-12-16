@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/EmpowerYourWorld/eyw-tenant-registry-contract/v0.2.0/tenant-registry.schema.json",
+  "$id": "https://raw.githubusercontent.com/EmpowerYourWorld/eyw-tenant-registry-contract/v0.3.0/tenant-registry.schema.json",
   "title": "Tenant registry contract",
-  "description": "The shared core of business solutions, their owners, the assets they run on, the links between them, and the decisions people made about them. Draft 0.2.0. Each field's x-writer names the one process allowed to write it; every other process may read it, and proposes changes instead of writing them.",
-  "x-contract-version": "0.2.0",
+  "description": "The shared core of business solutions, their owners, the assets they run on, the links between them, and the decisions people made about them. Draft 0.3.0. Each field's x-writer names the one process allowed to write it; every other process may read it, and proposes changes instead of writing them.",
+  "x-contract-version": "0.3.0",
   "type": "object",
   "required": ["contractVersion"],
   "additionalProperties": false,
@@ -51,8 +51,13 @@
           "enum": ["S", "M", "L", "XL", null],
           "x-writer": "risk-sizer"
         },
+        "aiAssessed": {
+          "description": "Whether the solution's AI risk was graded. true: AI, fully graded. false: AI, not graded. Empty: the risk check has not said the solution is AI. A solution is AI when this is set, true or false; never work that out from aiTier.",
+          "type": ["boolean", "null"],
+          "x-writer": "risk-sizer"
+        },
         "aiTier": {
-          "description": "The AI tier from the risk check. Empty when the solution uses no AI or is not yet sized. size is never lower than this.",
+          "description": "The AI tier from the risk check. Empty when the risk check has not said the solution is AI, when it is not yet sized, or when its AI risk was not graded (aiAssessed false). When the AI risk was not graded, the only tier allowed is XL, set by the EU AI Act Annex III check. size is never lower than this.",
           "type": ["string", "null"],
           "enum": ["S", "M", "L", "XL", null],
           "x-writer": "risk-sizer"

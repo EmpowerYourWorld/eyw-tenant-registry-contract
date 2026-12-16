@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 (draft), 2026-12-16
+
+New, and optional:
+
+- **Whether the AI risk was graded** on a Solution: `aiAssessed`, written by `risk-sizer`. True means AI, fully graded. False means AI, not graded. Empty means the risk check has not said the solution is AI. Rules:
+  - R14: true needs an `aiTier`.
+  - R15: false allows `aiTier` to be only empty or XL, where XL comes from the EU AI Act Annex III check.
+  - R16: a set `aiTier` needs `aiAssessed` set.
+  - R17: `aiCouncil` true with `aiAssessed` false needs an `aiTier` of XL.
+- **`check.js` can check 0.2.0 documents.** For them, R16 is a warning, not a failure.
+
+Changed:
+
+- **An empty `aiTier` no longer means "no AI, or not yet sized".** It can also mean the AI risk was not graded. To tell whether a solution is AI, read `aiAssessed`: it is AI when that is set, true or false.
+
+To move 0.2.0 data to 0.3.0, set `aiAssessed` on every solution that has an `aiTier`. A 0.3.0 document without it fails `check.js`.
+
 ## 0.2.0 (draft), 2026-12-12
 
 New, all optional:
