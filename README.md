@@ -26,10 +26,12 @@ This repo holds only the contract: the entities, IDs, statuses, and who writes w
 You need Node.js 18 or later. There are no dependencies.
 
 ```
-node check.js
+node check.js your-document.json
 ```
 
-This checks the schema's own consistency and the examples. The validator in `check.js` handles only the JSON Schema keywords this schema uses. Any standard 2020-12 validator, such as Ajv, can also validate a document against the schema. The rules in [Rules the schema can't express](#rules-the-schema-cant-express) need `check.js` or your own equivalent.
+This checks your document against the schema and the rules below. It lists what failed, and any warnings. A warning never makes a document fail.
+
+With no file, `node check.js` checks the schema's own consistency, the examples and the broken copies. The validator in `check.js` handles only the JSON Schema keywords this schema uses. Any standard 2020-12 validator, such as Ajv, can also validate a document against the schema. The rules in [Rules the schema can't express](#rules-the-schema-cant-express) need `check.js` or your own equivalent.
 
 ## Entities
 
@@ -41,7 +43,7 @@ This checks the schema's own consistency and the examples. The validator in `che
 | **Asset link** | Asset in solution, many to many. | The `proposer` creates it as `proposed`. The `solution-owner` confirms or rejects it; an administrator acts in this role for disputes and for solutions with no owner. |
 | **Decision** | A recorded human decision on a solution: who decided, when, why and what. Decisions are appended and never changed. A later decision supersedes an earlier one. A gate pass may carry conditions. | The process that asked for it (`asking-process`) |
 
-**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution, sets its AI tier and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
+**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution, says whether its AI risk was graded, sets its AI tier and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
 
 The registry does not hold exposures, ratings, value figures, architecture patterns, regulatory obligations or fingerprints. Those stay with the tools that work them out, and refer to a solution or asset by its registry ID.
 
@@ -98,6 +100,8 @@ An organisation may size its solutions without grading the AI risk of those that
 
 **To tell whether a solution is AI, read `aiAssessed`, not `aiTier`.** It is AI when `aiAssessed` is set, whether true or false. An empty `aiTier` doesn't mean there is no AI.
 
+0.2.0 data has no `aiAssessed`. There, a solution with an `aiTier` is AI, but one without may be AI too.
+
 ## Rules the schema can't express
 
 `check.js` enforces these as well as the schema:
@@ -115,7 +119,7 @@ An organisation may size its solutions without grading the AI risk of those that
 - **R12**: A retired solution has a decision that allows it: a gate refuse, a duplicate redirect, or a status accept.
 - **R13**: A solution with an AI tier has a size no lower than that tier.
 - **R14**: A solution whose AI risk was graded (`aiAssessed` true) has an AI tier.
-- **R15**: A solution whose AI risk was not graded (`aiAssessed` false) has no AI tier, or XL.
+- **R15**: A solution whose AI risk was not graded (`aiAssessed` false) has no AI tier, or an AI tier of XL.
 - **R16**: A solution with an AI tier has `aiAssessed` set. In 0.2.0 data this is a warning.
 - **R17**: A solution whose AI risk was not graded goes to the AI Council only with an AI tier of XL.
 

@@ -52,7 +52,7 @@
           "x-writer": "risk-sizer"
         },
         "aiAssessed": {
-          "description": "Whether the solution's AI risk was graded. true: AI, fully graded. false: AI, not graded. Empty: the risk check has not said the solution is AI. A solution is AI when this is set, true or false; never work that out from aiTier.",
+          "description": "Whether the solution's AI risk was graded. true: AI, fully graded. false: AI, not graded. Empty: the risk check has not said the solution is AI. From 0.3.0, a solution is AI when this is set, true or false; don't work that out from aiTier.",
           "type": ["boolean", "null"],
           "x-writer": "risk-sizer"
         },

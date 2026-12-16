@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks the tenant registry contract: the schema itself, the valid examples,
 // and a set of broken copies that must fail. No dependencies: node check.js
+// To check your own document instead: node check.js <file.json>
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -159,6 +160,15 @@ function check(doc) {
   validate(schema, doc, '$', errs);
   if (errs.length === 0) rules(doc, errs, warns);
   return { errs, warns };
+}
+
+// ---- Check one document: node check.js <file.json> ----
+if (process.argv[2]) {
+  const { errs, warns } = check(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
+  for (const w of warns) console.log(`warning  ${w}`);
+  for (const e of errs) console.log(`FAIL  ${e}`);
+  console.log(`${errs.length ? 'Not valid' : 'Valid'}: ${errs.length} failed, ${warns.length} warning(s)`);
+  process.exit(errs.length ? 1 : 0);
 }
 
 // ---- The schema's own consistency ----
