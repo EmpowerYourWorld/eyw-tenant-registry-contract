@@ -2,7 +2,7 @@
 
 The public contract for the EYW tenant registry: a JSON Schema for a shared record of the business solutions in a Microsoft 365 and Power Platform tenant. It covers who owns each solution, the assets each one runs on, and the decisions people made about them.
 
-**Version 0.2.0, draft.** The shape can still change between minor versions until 1.0.0. Pin to a tag, not to `main`.
+**Version 0.3.0, draft.** The shape can still change between minor versions until 1.0.0. Pin to a tag, not to `main`.
 
 ## Why it exists
 
@@ -18,7 +18,7 @@ This repo holds only the contract: the entities, IDs, statuses, and who writes w
 |---|---|
 | [tenant-registry.schema.json](tenant-registry.schema.json) | The contract as JSON Schema (2020-12). `x-writer` on each field names its one writer, and `x-transitions` lists the status changes with the writer for each. |
 | [examples/valid/](examples/valid/) | A worked example. All the data in it is made up. |
-| [check.js](check.js) | Checks the schema, the examples, and 30 broken copies that must fail. |
+| [check.js](check.js) | Checks the schema, the examples, 39 broken copies that must fail, and a copy in the previous version that must pass with warnings. |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version. |
 
 ## Validate a document
@@ -26,22 +26,24 @@ This repo holds only the contract: the entities, IDs, statuses, and who writes w
 You need Node.js 18 or later. There are no dependencies.
 
 ```
-node check.js
+node check.js your-document.json
 ```
 
-This checks the schema's own consistency and the examples. The validator in `check.js` handles only the JSON Schema keywords this schema uses. Any standard 2020-12 validator, such as Ajv, can also validate a document against the schema. The rules in [Rules the schema can't express](#rules-the-schema-cant-express) need `check.js` or your own equivalent.
+This checks your document against the schema and the rules below. It lists what failed, and any warnings. A warning never makes a document fail.
+
+With no file, `node check.js` checks the schema's own consistency, the examples and the broken copies. The validator in `check.js` handles only the JSON Schema keywords this schema uses. Any standard 2020-12 validator, such as Ajv, can also validate a document against the schema. The rules in [Rules the schema can't express](#rules-the-schema-cant-express) need `check.js` or your own equivalent.
 
 ## Entities
 
 | Entity | What it is | Writer |
 |---|---|---|
-| **Solution** | A business solution: something a person owns, funds and is accountable for. It is not a Power Platform solution. It enters as `proposed` when the idea is put forward and keeps the same ID until it is retired. | `assess` writes name, purpose, route and data set. `risk-sizer` writes size, AI tier, the AI Council route and review state. Status follows the transition table. |
+| **Solution** | A business solution: something a person owns, funds and is accountable for. It is not a Power Platform solution. It enters as `proposed` when the idea is put forward and keeps the same ID until it is retired. | `assess` writes name, purpose, route and data set. `risk-sizer` writes size, whether the AI risk was graded, AI tier, the AI Council route and review state. Status follows the transition table. |
 | **Owner** | Who is accountable for a solution. A solution has exactly one current `owner` record. When the owner changes, the old record is closed with `validTo`; records are never deleted. | `assess` |
 | **Asset** | A deployed thing: app, flow, agent, prompt, COTS platform or code service. It is either `discovered` by a collector or `entered` by hand. | The collector or process that recorded it (`recorder`) |
 | **Asset link** | Asset in solution, many to many. | The `proposer` creates it as `proposed`. The `solution-owner` confirms or rejects it; an administrator acts in this role for disputes and for solutions with no owner. |
 | **Decision** | A recorded human decision on a solution: who decided, when, why and what. Decisions are appended and never changed. A later decision supersedes an earlier one. A gate pass may carry conditions. | The process that asked for it (`asking-process`) |
 
-**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution, sets its AI tier and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
+**Writers are roles.** `assess` is the intake and approval process, `risk-sizer` sizes a solution, says whether its AI risk was graded, sets its AI tier and keeps its review schedule, `remediation` retires or changes solutions, and a `recorder` is whatever discovered or entered an asset. An implementation maps each role to its own process.
 
 The registry does not hold exposures, ratings, value figures, architecture patterns, regulatory obligations or fingerprints. Those stay with the tools that work them out, and refer to a solution or asset by its registry ID.
 
@@ -84,7 +86,21 @@ Like the rest of a decision, conditions never change once recorded. Whether a co
 
 ## Size and AI tier
 
-`size` is the solution's effective size. When the solution uses AI, `aiTier` records its AI tier (S to XL), and `size` is never lower than it. `aiCouncil` says whether the solution goes to the organisation's AI Council for review. Both are empty until the solution is sized, and `aiTier` stays empty for a solution that uses no AI.
+`size` is the solution's effective size. `aiCouncil` says whether the solution goes to the organisation's AI Council for review. It is empty until the solution is sized.
+
+An organisation may size its solutions without grading the AI risk of those that use AI. `aiAssessed` says which happened, so that an AI solution nobody graded is never mistaken for one with no AI:
+
+| `aiAssessed` | Meaning | `aiTier` |
+|---|---|---|
+| `true` | AI, fully graded | S to XL |
+| `false` | AI, not graded | Empty, or XL when the EU AI Act Annex III check sets it |
+| empty | The risk check has not said the solution is AI | Empty |
+
+`size` is never lower than `aiTier`.
+
+**To tell whether a solution is AI, read `aiAssessed`, not `aiTier`.** It is AI when `aiAssessed` is set, whether true or false. An empty `aiTier` doesn't mean there is no AI.
+
+0.2.0 data has no `aiAssessed`. There, a solution with an `aiTier` is AI, but one without may be AI too.
 
 ## Rules the schema can't express
 
@@ -102,6 +118,12 @@ Like the rest of a decision, conditions never change once recorded. Whether a co
 - **R11**: Only a gate pass carries conditions.
 - **R12**: A retired solution has a decision that allows it: a gate refuse, a duplicate redirect, or a status accept.
 - **R13**: A solution with an AI tier has a size no lower than that tier.
+- **R14**: A solution whose AI risk was graded (`aiAssessed` true) has an AI tier.
+- **R15**: A solution whose AI risk was not graded (`aiAssessed` false) has no AI tier, or an AI tier of XL.
+- **R16**: A solution with an AI tier has `aiAssessed` set. In 0.2.0 data this is a warning.
+- **R17**: A solution whose AI risk was not graded goes to the AI Council only with an AI tier of XL.
+
+`check.js` can also check a 0.2.0 document, so that data can move to 0.3.0 in its own time. The same rules apply, except that R16 only warns, and a 0.2.0 document can't use `aiAssessed`, which is new in 0.3.0.
 
 ## Proposals
 

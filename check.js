@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks the tenant registry contract: the schema itself, the valid examples,
 // and a set of broken copies that must fail. No dependencies: node check.js
+// To check your own document instead: node check.js <file.json>
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -64,12 +65,15 @@ function validate(s, v, at, errs) {
 
 // ---- Rules the schema can't express ----
 const SIZES = ['S', 'M', 'L', 'XL'];
+// Earlier versions whose documents can still be checked. Where a rule is new since then, they get a warning.
+const OLDER = ['0.2.0'];
 const OUTCOMES = {
   gate: ['pass', 'redirect', 'refuse'],
   recheck: ['confirmed_unchanged', 'size_up', 'size_down'],
 };
-function rules(doc, errs) {
-  if (doc.contractVersion !== schema['x-contract-version']) {
+function rules(doc, errs, warns) {
+  const older = OLDER.includes(doc.contractVersion);
+  if (!older && doc.contractVersion !== schema['x-contract-version']) {
     errs.push(`contractVersion ${doc.contractVersion} does not match the schema's ${schema['x-contract-version']}`);
   }
   const sol = doc.solutions || [], own = doc.owners || [], ast = doc.assets || [];
@@ -114,6 +118,21 @@ function rules(doc, errs) {
     if (s.aiTier && (!s.size || SIZES.indexOf(s.size) < SIZES.indexOf(s.aiTier))) {
       errs.push(`R13 solution ${s.id}: size ${s.size} is lower than its AI tier ${s.aiTier}`);
     }
+    if (older && 'aiAssessed' in s) {
+      errs.push(`solution ${s.id} has aiAssessed, which contract ${doc.contractVersion} does not have`);
+    }
+    if (s.aiAssessed === true && !s.aiTier) {
+      errs.push(`R14 solution ${s.id}: its AI risk was graded but it has no AI tier`);
+    }
+    if (s.aiAssessed === false && s.aiTier && s.aiTier !== 'XL') {
+      errs.push(`R15 solution ${s.id}: its AI risk was not graded, so its AI tier can only be empty or XL, not ${s.aiTier}`);
+    }
+    if (s.aiTier && typeof s.aiAssessed !== 'boolean') {
+      (older ? warns : errs).push(`R16 solution ${s.id} has an AI tier but aiAssessed is not set`);
+    }
+    if (s.aiCouncil === true && s.aiAssessed === false && s.aiTier !== 'XL') {
+      errs.push(`R17 solution ${s.id}: its AI risk was not graded, so it goes to the AI Council only with an AI tier of XL`);
+    }
   }
   for (const l of lnk) {
     const decided = l.state !== 'proposed';
@@ -135,11 +154,21 @@ function rules(doc, errs) {
   }
 }
 
+// A document passes when errs is empty. warns never fail it.
 function check(doc) {
-  const errs = [];
+  const errs = [], warns = [];
   validate(schema, doc, '$', errs);
-  if (errs.length === 0) rules(doc, errs);
-  return errs;
+  if (errs.length === 0) rules(doc, errs, warns);
+  return { errs, warns };
+}
+
+// ---- Check one document: node check.js <file.json> ----
+if (process.argv[2]) {
+  const { errs, warns } = check(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
+  for (const w of warns) console.log(`warning  ${w}`);
+  for (const e of errs) console.log(`FAIL  ${e}`);
+  console.log(`${errs.length ? 'Not valid' : 'Valid'}: ${errs.length} failed, ${warns.length} warning(s)`);
+  process.exit(errs.length ? 1 : 0);
 }
 
 // ---- The schema's own consistency ----
@@ -208,8 +237,24 @@ const BROKEN = [
   ['AI tier above the effective size', d => { d.solutions[3].aiTier = 'L'; }, 'R13'],
   ['AI tier with no size', d => { d.solutions[1].aiTier = 'S'; d.solutions[1].size = null; }, 'R13'],
   ['AI Council route as text', d => { d.solutions[3].aiCouncil = 'yes'; }, 'expected boolean|null'],
+  ['AI graded as text', d => { d.solutions[3].aiAssessed = 'yes'; }, 'expected boolean|null'],
+  ['AI graded, with no AI tier', d => { d.solutions[3].aiTier = null; }, 'R14'],
+  ['AI not graded, with a tier of S', d => { d.solutions[6].aiTier = 'S'; }, 'R15'],
+  ['AI not graded, with a tier of L', d => { d.solutions[7].aiTier = 'L'; }, 'R15'],
+  ['AI tier with aiAssessed missing', d => { delete d.solutions[3].aiAssessed; }, 'R16'],
+  ['AI tier with aiAssessed empty', d => { d.solutions[3].aiAssessed = null; }, 'R16'],
+  ['AI not graded, sent to the AI Council with no tier', d => { d.solutions[6].aiCouncil = true; }, 'R17'],
+  ['0.2.0 data with a field from 0.3.0', d => { d.contractVersion = '0.2.0'; }, 'has aiAssessed, which contract 0.2.0 does not have'],
+  ['contract version too old to check', d => { d.contractVersion = '0.1.0'; }, 'contractVersion'],
   ['wrong contract version', d => { d.contractVersion = '9.9.9'; }, 'contractVersion'],
 ];
+
+// ---- Data from an earlier version: it passes, and the warnings say what to update ----
+function asOlder(d) {
+  d.contractVersion = '0.2.0';
+  for (const s of d.solutions) delete s.aiAssessed;
+  return d;
+}
 
 let failed = 0, passed = 0;
 function report(ok, label, detail) {
@@ -226,15 +271,24 @@ let base = null;
 for (const f of examples) {
   const doc = JSON.parse(fs.readFileSync(path.join(validDir, f), 'utf8'));
   if (!base) base = doc;
-  const errs = check(doc);
-  report(errs.length === 0, `valid: ${f}`, errs.join('\n      '));
+  const { errs, warns } = check(doc);
+  report(errs.length === 0 && warns.length === 0, `valid: ${f}`, [...errs, ...warns].join('\n      '));
 }
 for (const [label, mutate, expect] of BROKEN) {
   const doc = clone(base);
   mutate(doc);
-  const errs = check(doc);
+  const { errs } = check(doc);
   report(errs.some(e => e.includes(expect)), `rejects: ${label}`,
     errs.length ? `expected "${expect}", got: ${errs.join('; ')}` : 'no error raised');
+}
+{
+  const doc = asOlder(clone(base));
+  const tiered = doc.solutions.filter(s => s.aiTier);
+  const { errs, warns } = check(doc);
+  report(errs.length === 0 && tiered.length > 0 && warns.length === tiered.length &&
+    tiered.every(s => warns.some(w => w.startsWith(`R16 solution ${s.id} `))),
+    'warns, and passes: 0.2.0 data with an AI tier and no aiAssessed',
+    `errors: ${errs.join('; ') || 'none'}; warnings: ${warns.join('; ') || 'none'}`);
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
